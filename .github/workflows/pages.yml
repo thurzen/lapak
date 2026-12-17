@@ -20,7 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node scripts/update.mjs
+      # Sekitar 10 menit, jadi hanya pada jadwal harian atau saat dijalankan manual.
+      - if: github.event_name != 'push'
+        run: node scripts/update.mjs
+        timeout-minutes: 60
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: mkdir _site && cp -r *.html *.css *.js *.json *.png *.webmanifest icons _site/

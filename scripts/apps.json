@@ -1105,5 +1105,6 @@
 {"repo":"freeorion/freeorion","name":"FreeOrion","cat":"game","short":"Bangun kerajaan galaksi secara bergiliran"},
 {"repo":"Julow/Unexpected-Keyboard","name":"Unexpected Keyboard","cat":"tampilan","short":"Keyboard ringan dengan gestur geser"},
 {"repo":"Fincept-Corporation/FinceptTerminal","name":"Fincept Terminal","cat":"harian","short":"Data pasar dan analisis keuangan"},
-{"repo":"RSSNext/Folo","name":"Folo","cat":"baca","short":"Pembaca RSS dengan ringkasan AI"}
+{"repo":"RSSNext/Folo","name":"Folo","cat":"baca","short":"Pembaca RSS dengan ringkasan AI"},
+{"repo":"thurzen/lapak","name":"Lapak","cat":"alat","only":["android"],"short":"Toko aplikasi open source ini, versi HP","long":"Memasang dan memperbarui aplikasi open source langsung dari HP. Katalognya tetap bisa dibuka tanpa internet."}
 ]

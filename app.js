@@ -109,6 +109,9 @@ function render() {
   $('#cats').innerHTML = [['', 'Semua'], ...Object.entries(CATS).filter(([k]) => pool.some((a) => a.cat === k))]
     .map(([k, v]) => `<button type="button" data-cat="${k}" aria-pressed="${!state.q && !state.view && state.cat === k}">${esc(v)}</button>`).join('')
     + `<a href="#pembuat"${!state.q && state.view ? ' aria-current="page"' : ''}>Pembuat aplikasi</a>`;
+  const nav = $('#cats');
+  const cur = nav.querySelector('[aria-pressed=true],[aria-current]');
+  nav.scrollLeft = cur ? cur.offsetLeft - nav.offsetLeft - 16 : 0;
 
   let h = '';
   const who = state.q.match(/^(?:@|(?:https?:\/\/)?github\.com\/)([a-z\d-]{1,39})\/?$/i);
@@ -363,6 +366,8 @@ document.addEventListener('click', (e) => {
     if (dlg.open) { e.preventDefault(); history.replaceState(null, '', href); route(); } else opened = !/^#(pembuat|u\/)/.test(href);
   }
 });
+// Ikon yang belum tersimpan saat luring: sembunyikan daripada tampil rusak.
+document.addEventListener('error', (e) => { if (e.target.matches?.('img.ico')) e.target.style.visibility = 'hidden'; }, true);
 dlg.addEventListener('cancel', (e) => { e.preventDefault(); closeDetail(); });
 addEventListener('hashchange', route);
 $('#q').addEventListener('input', (e) => { state.q = e.target.value.trim(); state.show = PAGE; if (state.apps.length) render(); });
@@ -403,6 +408,18 @@ function unpack({ f, ...a }) {
   }
   return { ...a, icon: a.icon ? `icons/${a.id}.webp` : '', files };
 }
+// Aplikasi Android menampilkan katalog simpanan dulu, lalu menggantinya bila ada yang lebih baru.
+async function fresh(old) {
+  try {
+    const c = await (await fetch('catalog.json?baru')).json();
+    if (!(c.updated > old)) return;
+    state.apps = c.apps.map(unpack);
+    $('#updated').textContent = `${c.apps.length} aplikasi pilihan. Versi diperiksa ${day(c.updated)}.`;
+    render();
+  } catch {
+    // luring: katalog simpanan tetap dipakai
+  }
+}
 async function load() {
   try {
     const r = await fetch('catalog.json', { cache: 'no-cache' });
@@ -412,6 +429,7 @@ async function load() {
     $('#updated').textContent = `${c.apps.length} aplikasi pilihan. Versi diperiksa ${day(c.updated)}.`;
     render();
     route();
+    if (hp) fresh(c.updated);
   } catch (e) {
     console.error(e);
     $('#list').innerHTML = '<div class="note"><p>Daftar aplikasi gagal dimuat. Periksa koneksi internetmu.</p><button type="button" class="btn" id="retry">Muat ulang</button></div>';

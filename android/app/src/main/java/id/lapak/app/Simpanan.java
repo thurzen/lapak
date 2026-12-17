@@ -1,6 +1,7 @@
 package id.lapak.app;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.webkit.WebResourceResponse;
 
@@ -13,15 +14,25 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-/** Berkas situs: ambil yang terbaru dari internet, pakai simpanan atau bawaan APK kalau sedang luring. */
+/** Berkas situs: langsung tampil dari simpanan atau bawaan APK, lalu disegarkan dari internet untuk berikutnya. */
 class Simpanan {
     private final Context c;
     private final File folder;
+    private final ExecutorService latar = Executors.newSingleThreadExecutor();
 
     Simpanan(Context c) {
         this.c = c;
         folder = new File(c.getFilesDir(), "situs");
+        // Setelah APK diperbarui, bawaannya lebih baru daripada simpanan lama.
+        SharedPreferences p = c.getSharedPreferences("situs", Context.MODE_PRIVATE);
+        if (p.getInt("versi", 0) != BuildConfig.VERSION_CODE) {
+            File[] lama = folder.listFiles(File::isFile);
+            if (lama != null) for (File f : lama) f.delete();
+            p.edit().putInt("versi", BuildConfig.VERSION_CODE).apply();
+        }
     }
 
     WebResourceResponse ambil(Uri u) {
@@ -31,18 +42,25 @@ class Simpanan {
         if (jalur.isEmpty()) jalur = "index.html";
         if (!jalur.matches("(icons/)?[a-z0-9-]+\\.[a-z0-9]+")) return null;
         File f = new File(folder, jalur);
-        boolean ikon = jalur.startsWith("icons/");
-        try {
-            byte[] isi = ikon && f.exists() ? null : unduh(alamat);
-            if (isi != null) {
-                simpan(f, isi);
-                return jawab(jalur, new ByteArrayInputStream(isi));
+        // "?baru" diminta halaman untuk katalog terbaru; kalau luring, permintaannya memang gagal.
+        if (u.getQuery() == null) {
+            try {
+                InputStream in = f.exists() ? new FileInputStream(f) : c.getAssets().open("situs/" + jalur);
+                if (!jalur.startsWith("icons/") && !jalur.equals("catalog.json")) latar.execute(() -> segarkan(alamat, f));
+                return jawab(jalur, in);
+            } catch (IOException ignored) {
+                // belum ada di HP: ambil dari internet
             }
-        } catch (IOException ignored) {
-            // luring: lanjut ke simpanan
         }
+        byte[] isi = segarkan(alamat, f);
+        return isi == null ? null : jawab(jalur, new ByteArrayInputStream(isi));
+    }
+
+    private static byte[] segarkan(String alamat, File f) {
         try {
-            return jawab(jalur, f.exists() ? new FileInputStream(f) : c.getAssets().open("situs/" + jalur));
+            byte[] isi = unduh(alamat);
+            simpan(f, isi);
+            return isi;
         } catch (IOException e) {
             return null;
         }
@@ -65,13 +83,19 @@ class Simpanan {
         }
     }
 
-    private static void simpan(File f, byte[] isi) throws IOException {
+    private static void simpan(File f, byte[] isi) {
+        File t = null;
         f.getParentFile().mkdirs();
-        File t = File.createTempFile("s", null, f.getParentFile());
-        try (FileOutputStream o = new FileOutputStream(t)) {
-            o.write(isi);
+        try {
+            t = File.createTempFile("situs", null, f.getParentFile());
+            try (FileOutputStream o = new FileOutputStream(t)) {
+                o.write(isi);
+            }
+            if (t.renameTo(f)) return;
+        } catch (IOException ignored) {
+            // penyimpanan penuh: halaman tetap tampil, hanya tidak tersimpan
         }
-        if (!t.renameTo(f)) t.delete();
+        if (t != null) t.delete();
     }
 
     private static WebResourceResponse jawab(String jalur, InputStream in) {

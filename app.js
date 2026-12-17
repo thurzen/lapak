@@ -38,6 +38,7 @@ function hint(name, p) {
     if (/arm64|aarch64|apple|silicon|[-_.]arm[-_.]/.test(n)) return 'Untuk Mac dengan chip Apple (M1 ke atas). Versi Intel, jika tersedia, ada di berkas lain.';
     if (/x64|x86_64|intel/.test(n)) return 'Untuk Mac dengan prosesor Intel.';
   }
+  if (p === 'android' && window.LapakHP) return '';
   if (p === 'android') {
     if (/arm64/.test(n)) return 'Untuk HP 64-bit, yaitu hampir semua HP beberapa tahun terakhir. Setelah terunduh, buka berkasnya dan izinkan pemasangan.';
     return 'Setelah terunduh, buka berkasnya. Android akan meminta izin memasang aplikasi dari browser.';
@@ -52,14 +53,29 @@ const remote = new Map();
 const here = (a) => a.files?.[state.os];
 
 // ---------- tampilan ----------
-// Lapak hanya tahu versi yang pernah diunduh lewat Lapak di perangkat ini, bukan yang terpasang.
-const had = (a) => { const h = store.get('punya', {})[a.id]; return h && h.os === state.os ? h : null; };
+// Di aplikasi Android (lihat folder android), hp berisi jembatan ke pemasang dan versi yang benar-benar terpasang.
+// Di browser, Lapak hanya tahu versi yang pernah diunduh lewat Lapak di perangkat ini.
+const hp = window.LapakHP;
+const jobs = new Map(); // id -> persen unduhan, atau 'pasang'
+let installed = {};
+const refresh = () => { if (hp) installed = JSON.parse(hp.status()); };
+refresh();
+const had = (a) => {
+  if (hp && state.os === 'android') return a.id in installed && here(a) ? { os: 'android', v: installed[a.id] || here(a).version } : null;
+  const h = store.get('punya', {})[a.id]; return h && h.os === state.os ? h : null; };
 const isNew = (a) => { const h = had(a); return !!h && !!here(a) && h.v !== here(a).version; };
 const track = (a, p, v) => `data-dl="${esc(a.id)}" data-os="${p}" data-v="${esc(v)}"`;
 const dl = (a, rest = '') => {
   const f = here(a);
   const x = f.list[0];
-  const verb = isNew(a) ? 'Perbarui' : 'Unduh';
+  if (hp && state.os === 'android') {
+    if (jobs.has(a.id)) {
+      const p = jobs.get(a.id);
+      return p === 'pasang' ? '<button type="button" class="btn" disabled>Memasang…</button>' : `<button type="button" class="btn alt" data-batal="${esc(a.id)}" aria-label="Batalkan unduhan ${esc(a.name)}">Batal ${p}%</button>`;
+    }
+    if (a.id in installed && !isNew(a)) return `<button type="button" class="btn alt" data-buka="${esc(a.id)}" aria-label="Buka ${esc(a.name)}">Buka</button>`;
+  }
+  const verb = isNew(a) ? 'Perbarui' : hp && state.os === 'android' ? 'Pasang' : 'Unduh';
   return `<a class="btn" href="${safe(x.url)}" ${track(a, state.os, f.version)} aria-label="${verb} ${esc(a.name)}, ${size(x.size)}">${verb}${rest}</a>`;
 };
 const row = (a) => `<li class="row">${icon(a)}<div><h3><a href="#${esc(a.id)}">${esc(a.name)}</a></h3><p>${esc(a.short)}</p></div>${dl(a)}</li>`;
@@ -116,13 +132,14 @@ function render() {
   } else {
     const f = feature(pool);
     h = `<article class="feat">${icon(f)}<div><h2>Pilihan hari ini</h2><h3><a href="#${esc(f.id)}">${esc(f.name)}</a></h3></div><div class="body"><p class="long">${esc(f.long)}</p>${dl(f, ` (${size(here(f).list[0].size)})`)}</div></article>`;
-    h = block('Ada versi baru', pool.filter(isNew), 'Dibandingkan dengan yang terakhir kamu unduh lewat Lapak.') + h;
+    h = block('Ada versi baru', pool.filter(isNew), hp ? 'Versi yang terpasang di HP-mu sudah lama.' : 'Dibandingkan dengan yang terakhir kamu unduh lewat Lapak.') + h;
     h += recommend(pool, f);
     for (const [k, v] of Object.entries(CATS)) {
       const l = pool.filter((a) => a.cat === k);
       h += block(esc(v), l.slice(0, 6), '', l.length > 6 ? `<button type="button" class="btn alt" data-cat="${k}" data-top>Lihat semua ${l.length} aplikasi ${esc(v.toLowerCase().replace(/^ai$/, 'AI'))}</button>` : '');
     }
   }
+  if (!hp && !isApple && state.os === 'android' && !state.q && !state.view && !state.cat && state.apps.some((a) => a.id === 'lapak')) h = '<p class="app"><a href="#lapak">Pasang aplikasi Lapak</a> supaya bisa memasang dan memperbarui aplikasi langsung dari HP.</p>' + h;
   if (isApple) h = '<p class="note">iPhone dan iPad tidak bisa memasang aplikasi dari GitHub. Kamu tetap bisa melihat daftar untuk perangkat lain.</p>' + h;
   $('#list').innerHTML = h;
 }
@@ -225,7 +242,9 @@ async function searchGitHub() {
 
 // ---------- detail ----------
 const dlg = $('#detail');
+let shown = null;
 function detail(a, status) {
+  shown = status ? null : a;
   const f = here(a);
   let get;
   if (status) get = `<p role="status">${esc(status)}</p>`;
@@ -233,7 +252,7 @@ function detail(a, status) {
     const x = f.list[0];
     const h = hint(x.name, state.os);
     const h0 = had(a);
-    get = `${isNew(a) ? `<p>Terakhir kamu unduh versi ${esc(ver(h0.v))}. Sekarang ada versi ${esc(ver(f.version))}.</p>` : ''}${dl(a, ` untuk ${OS[state.os]} (${size(x.size)})`)}<p>${esc(x.name)}</p>${h && `<p>${h}</p>`}`;
+    get = `${isNew(a) ? `<p>${hp ? 'Terpasang' : 'Terakhir kamu unduh'} versi ${esc(ver(h0.v))}. Sekarang ada versi ${esc(ver(f.version))}.</p>` : ''}${dl(a, ` untuk ${OS[state.os]} (${size(x.size)})`)}<p>${esc(x.name)}</p>${h && `<p>${h}</p>`}`;
   } else if (Object.keys(a.files || {}).length) get = `<p>Tidak ada versi ${OS[state.os]}. Versi untuk perangkat lain ada di bawah.</p>`;
   else get = '<p>Pembuatnya tidak menyediakan berkas siap pasang di GitHub.</p>';
   const others = Object.entries(a.files || {}).map(([p, v]) => [p, p === state.os ? v.list.slice(1) : v.list]).filter(([, l]) => l.length);
@@ -284,6 +303,19 @@ function closeDetail() {
   else { history.replaceState(null, '', location.pathname + location.search); route(); }
 }
 
+// ---------- kabar dari aplikasi Android ----------
+window.lapakKabar = (id, what, info) => {
+  const b = document.querySelectorAll(`[data-batal="${CSS.escape(id)}"]`);
+  if (what === 'unduh' && b.length) { jobs.set(id, info); b.forEach((x) => { x.textContent = `Batal ${info}%`; }); return; }
+  if (what === 'unduh') jobs.set(id, info); else if (what === 'pasang') jobs.set(id, what); else if (id) jobs.delete(id);
+  const before = JSON.stringify(installed);
+  refresh();
+  if (what === 'segar' && before === JSON.stringify(installed)) return;
+  if (!state.apps.length) return;
+  render();
+  if (dlg.open && shown) { const y = dlg.scrollTop; detail(shown); dlg.scrollTop = y; }
+};
+
 // ---------- peristiwa ----------
 document.addEventListener('click', (e) => {
   const t = e.target.closest('a,button');
@@ -294,7 +326,14 @@ document.addEventListener('click', (e) => {
     const all = store.get('punya', {});
     delete all[id]; // ditulis ulang di akhir supaya yang terakhir diunduh selalu paling belakang
     store.set('punya', { ...all, [id]: { os, v } });
+    if (hp) {
+      e.preventDefault();
+      const name = decodeURIComponent(t.href.split('/').pop());
+      if (os === 'android' && /\.apk$/i.test(name)) hp.pasang(id, t.href, name, v); else hp.simpan(t.href, name);
+    }
   }
+  if (t.dataset.batal) hp.batal(t.dataset.batal);
+  if (t.dataset.buka) hp.buka(t.dataset.buka);
   if ('gh' in t.dataset) searchGitHub();
   if ('scan' in t.dataset) scan(state.view.slice(2));
   if ('follow' in t.dataset) {
@@ -380,4 +419,4 @@ async function load() {
   }
 }
 load();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if (!hp && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

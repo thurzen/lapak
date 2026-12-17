@@ -1,0 +1,47 @@
+plugins { id 'com.android.application' }
+
+def kunci = new Properties()
+def berkasKunci = rootProject.file('kunci.properties')
+if (berkasKunci.exists()) berkasKunci.withInputStream { kunci.load(it) }
+
+// Salinan situs ikut dibungkus, supaya Lapak tetap terbuka saat pertama kali dipakai tanpa internet.
+tasks.register('salinSitus', Copy) {
+    from(rootProject.file('..')) { include 'index.html', 'style.css', 'app.js', 'assets.js', 'catalog.json', 'manifest.webmanifest', 'icon-192.png' }
+    into layout.buildDirectory.dir('situs/situs')
+}
+
+android {
+    namespace 'id.lapak.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'id.lapak.app'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        resourceConfigurations += ['en']
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('situs')
+    signingConfigs {
+        rilis {
+            if (berkasKunci.exists()) {
+                storeFile rootProject.file(kunci['storeFile'])
+                storePassword kunci['storePassword']
+                keyAlias kunci['keyAlias']
+                keyPassword kunci['keyPassword']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig berkasKunci.exists() ? signingConfigs.rilis : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    lint { checkReleaseBuilds false }
+}
+preBuild.dependsOn 'salinSitus'

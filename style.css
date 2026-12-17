@@ -48,10 +48,10 @@ legend{width:100%}
 
 main{padding-top:14px;outline:0}
 #cats{display:flex;flex-wrap:wrap;gap:0 4px;margin-inline:-10px}
-#cats button{background:none;border:0;min-height:44px;padding:0 10px;color:var(--muted);border-radius:8px}
-#cats button:hover{color:var(--ink);background:var(--line)}
+#cats button,#cats a{display:inline-flex;align-items:center;text-decoration:none;background:none;border:0;min-height:44px;padding:0 10px;color:var(--muted);border-radius:8px}
+#cats button:hover,#cats a:hover{color:var(--ink);background:var(--line)}
 #cats button:active{opacity:.7}
-#cats [aria-pressed=true]{color:var(--ink);font-weight:750;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}
+#cats [aria-pressed=true],#cats [aria-current]{color:var(--ink);font-weight:750;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:7px}
 
 .ico{display:block;object-fit:contain;border-radius:22%;flex:none}
 .ltr{display:grid;place-items:center;background:var(--line);color:var(--ink);font-weight:800;font-size:1.4rem}
@@ -84,6 +84,13 @@ section>p{color:var(--muted)}
 .row p{font-size:.92rem;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
 .row .clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .row .btn{position:relative;z-index:1;padding:0 14px}
+.maker{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:16px;align-items:center;margin-top:22px}
+.maker .ico{width:72px;height:72px}
+.maker h2{font-size:1.5rem;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+.maker p a,.dh p a{color:var(--act);display:inline-block;padding:4px 0}
+.people{list-style:none;margin:6px 0 0;padding:0}
+.people a{display:flex;align-items:center;min-height:48px;color:var(--ink);font-weight:650;border-bottom:1px solid var(--line)}
+.rows+.btn{margin-top:16px}
 .note{padding:28px 0;max-width:60ch}
 .note .btn{margin-top:14px}
 .more{margin-top:26px;display:grid;gap:10px;justify-items:start}

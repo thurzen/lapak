@@ -3,18 +3,18 @@
 export const PLATFORMS = ['android', 'windows', 'mac', 'linux'];
 
 const EXT = {
-  android: /\.apk$/i,
+  android: /^(?!.*(linux|alpine)).*\.apk$/i,
   windows: /\.(exe|msi|msix|msixbundle)$/i,
   mac: /\.(dmg|pkg)$/i,
   linux: /\.(appimage|deb|rpm|flatpak)$/i,
 };
-const ZIP = { windows: /(win|windows)[^/]*\.(zip|7z)$/i, mac: /(mac|osx|darwin)[^/]*\.zip$/i, linux: /linux[^/]*\.(tar\.(gz|xz)|zip)$/i };
-const JUNK = /(debug|symbols?|pdb|dsym|source|\.sig$|\.asc$|sha\d+|androidtest|server|_cli|[-_.]src[-_.]|unsigned|blockmap)/i;
+const ZIP = { windows: /(?<!dar)win[^/]*\.(zip|7z)$/i, mac: /(mac|osx|darwin)[^/]*\.zip$/i, linux: /linux[^/]*\.(tar\.(gz|xz)|zip)$/i };
+const JUNK = /(debug|symbols?|pdb|dsym|source|\.sig$|\.asc$|sha\d+|androidtest|server|[-_.]cli[-_.]|_cli|[-_.]wear|^wear|redist|-plugin-|sailfish|automotive|[-_.]src[-_.]|unsigned|blockmap)/i;
 
 function score(p, name) {
   const n = name.toLowerCase();
   let s = 0;
-  const arm = /(arm64|aarch64)/.test(n);
+  const arm = /(arm64|aarch64|[-_.]arm[-_.]|apple|silicon)/.test(n);
   const x86 = /(x86_64|x64|amd64|x86-64|win64|64bit|64-bit)/.test(n);
   const old = /(armeabi|armv7|arm32|armhf|i386|i686|ia32|win32|32bit|32-bit|x86(?![_-]64))/.test(n);
   if (p === 'android') {
@@ -40,16 +40,17 @@ function score(p, name) {
     } else if (/\.appimage$/.test(n)) s += 3;
     else if (/\.deb$/.test(n)) s += 2;
   }
-  if (/(nightly|beta|alpha|canary)/.test(n)) s -= 2;
+  if (/(nightly|beta|alpha|canary|experimental)/.test(n)) s -= 2;
   return s;
 }
 
 export function pickAssets(assets, opt = {}) {
   const allow = opt.allow && new RegExp(opt.allow, 'ig');
+  const match = opt.match && new RegExp(opt.match, 'i'); // hanya berkas yang namanya cocok
   const prefer = opt.prefer && new RegExp(opt.prefer, 'i');
   const out = {};
   for (const p of opt.only || PLATFORMS) {
-    const clean = assets.filter((a) => !JUNK.test(allow ? a.name.replace(allow, '') : a.name));
+    const clean = assets.filter((a) => (!match || match.test(a.name)) && !JUNK.test(allow ? a.name.replace(allow, '') : a.name));
     let list = clean.filter((a) => EXT[p].test(a.name));
     if (!list.length && ZIP[p]) list = clean.filter((a) => ZIP[p].test(a.name));
     if (!list.length) continue;
